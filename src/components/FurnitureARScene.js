@@ -1,11 +1,9 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   ViroARScene,
   Viro3DObject,
   ViroText,
   ViroNode,
-  ViroButton,
-  ViroFlexView,
   ViroBox,
   ViroMaterials,
   ViroAnimations,
@@ -21,6 +19,8 @@ ViroMaterials.createMaterials({
   brown: { diffuseColor: "rgba(139, 69, 19, 1.0)" },
   red: { diffuseColor: "rgba(255, 0, 0, 1.0)" },
   yellow: { diffuseColor: "rgba(255, 255, 0, 1.0)" },
+  button: { diffuseColor: "rgba(33, 150, 243, 0.8)" },
+  buttonPressed: { diffuseColor: "rgba(76, 175, 80, 0.8)" },
 });
 
 // Define animations
@@ -32,56 +32,33 @@ ViroAnimations.registerAnimations({
 });
 
 // Furniture configuration
-// Verify all paths exist in your project (e.g., assets/models/chair/chair.gltf).
-// Recommendation: Convert to GLB for better performance: `gltf-pipeline -i chair.gltf -o chair.glb`.
-// Ensure GLTF URIs for .bin and textures match the resources array exactly.
 const FURNITURE_CONFIG = {
   chair: {
-    source: require("../assets/models/chair/chair.gltf"),
-    resources: [
-      require("../assets/models/chair/scene.bin"),
-      require("../assets/models/chair/textures/Tex_Common_Chair_leg_baseColor.png"),
-      require("../assets/models/chair/textures/Tex_Common_Chair_leg_metallicRoughness.png"),
-      require("../assets/models/chair/textures/Tex_Common_Chair_leg_normal.png"),
-      require("../assets/models/chair/textures/Tex_Common_Chair_seat_baseColor.png"),
-      require("../assets/models/chair/textures/Tex_Common_Chair_seat_normal.png"),
-    ],
+    source: require("../assets/models/rustic_chair.glb"), // Ensure this path exists
+    resources: [],
     scale: [0.5, 0.5, 0.5],
-    type: "GLTF",
+    type: "GLB",
     displayName: "Chair",
-    icon: require("../assets/images/chair_icon.png"),
     placeholder: () => (
       <ViroBox height={0.4} length={0.4} width={0.4} materials={["blue"]} />
     ),
   },
   table: {
-    source: require("../assets/models/table/table.gltf"),
-    resources: [
-      require("../assets/models/table/scene.bin"),
-      require("../assets/models/table/textures/Table-01_baseColor.png"),
-      require("../assets/models/table/textures/Table-01_metallicRoughness.png"),
-      require("../assets/models/table/textures/Table-01_normal.png"),
-    ],
+    source: require("../assets/models/table.glb"), // Ensure this path exists
+    resources: [],
     scale: [1, 1, 1],
-    type: "GLTF",
+    type: "GLB",
     displayName: "Table",
-    icon: require("../assets/images/table_icon.png"),
     placeholder: () => (
       <ViroBox height={0.2} length={0.8} width={0.8} materials={["brown"]} />
     ),
   },
   sofa: {
-    source: require("../assets/models/sofa/sofa.gltf"),
-    resources: [
-      require("../assets/models/sofa/scene.bin"),
-      require("../assets/models/sofa/textures/Scene_-_Root_baseColor.png"),
-      require("../assets/models/sofa/textures/Scene_-_Root_metallicRoughness.png"),
-      require("../assets/models/sofa/textures/Scene_-_Root_normal.png"),
-    ],
+    source: require("../assets/models/sofa.glb"), // This is working
+    resources: [],
     scale: [1, 1, 1],
-    type: "GLTF",
+    type: "GLB",
     displayName: "Sofa",
-    icon: require("../assets/images/sofa_icon.png"),
     placeholder: () => (
       <ViroBox height={0.3} length={1.2} width={0.6} materials={["red"]} />
     ),
@@ -90,9 +67,9 @@ const FURNITURE_CONFIG = {
 
 const FurnitureARScene = () => {
   const [selectedFurniture, setSelectedFurniture] = useState("chair");
-  const [placementValid, setPlacementValid] = useState(false);
-  const [furnitureRotation, setFurnitureRotation] = useState([0, 0, 0]);
   const [placedFurniture, setPlacedFurniture] = useState([]);
+  const [furnitureRotation, setFurnitureRotation] = useState([0, 0, 0]);
+  const [placementValid, setPlacementValid] = useState(false);
   const [statusText, setStatusText] = useState("Initializing AR...");
   const [trackingState, setTrackingState] = useState(
     ViroTrackingStateConstants.TRACKING_UNAVAILABLE
@@ -100,6 +77,35 @@ const FurnitureARScene = () => {
   const [debugInfo, setDebugInfo] = useState("Point at a textured surface");
   const [modelLoadStatus, setModelLoadStatus] = useState({});
   const [showUI, setShowUI] = useState(true);
+
+  // Preload models on mount
+  useEffect(() => {
+    Object.keys(FURNITURE_CONFIG).forEach((key) => {
+      if (!modelLoadStatus[key]) {
+        console.log(`Preloading model: ${key}`);
+        handleModelLoadStart(key);
+        // Simulate load end (replace with actual Viro loading logic if needed)
+        setTimeout(() => {
+          try {
+            // Check if source exists
+            const source = FURNITURE_CONFIG[key].source;
+            if (!source) throw new Error(`Invalid source for ${key}`);
+            handleModelLoad(key);
+          } catch (error) {
+            handleModelError(key, error);
+          }
+        }, 1000); // Simulate async load; remove for actual loading
+      }
+    });
+  }, []);
+
+  // Log state for debugging
+  console.log("FurnitureARScene state:", {
+    selectedFurniture,
+    placedFurniture,
+    furnitureRotation,
+    showUI,
+  });
 
   // AR initialization handler
   function onInitialized(state, reason) {
@@ -109,24 +115,30 @@ const FurnitureARScene = () => {
       setStatusText("Point at a textured surface to place furniture");
       setDebugInfo("Tracking normal - ready to place");
     } else if (state === ViroTrackingStateConstants.TRACKING_LIMITED) {
-      setStatusText("Move device slowly to detect surfaces");
+      setStatusText("Move to a well-lit area with textured surfaces");
       setDebugInfo("Tracking limited");
     } else {
       setStatusText("AR initialization failed. Restart app.");
       setDebugInfo("AR initialization failed");
+      setPlacedFurniture([]);
     }
   }
 
   // Plane detection handlers
   function onAnchorFound(anchor) {
-    console.log("Surface detected:", anchor);
+    console.log("Anchor found:", anchor);
     setPlacementValid(true);
+    const sizeText = anchor.size
+      ? `Size: ${anchor.size.width}x${anchor.size.height}m`
+      : "Size: unknown";
     setStatusText(
-      `Surface detected! Tap to place ${
+      `Surface detected! ${sizeText}. Tap to place ${
         FURNITURE_CONFIG[selectedFurniture]?.displayName || "furniture"
       }`
     );
-    setDebugInfo("Surface found - ready to place");
+    setDebugInfo(
+      `Anchor position: ${anchor.position?.join(", ") || "unknown"}`
+    );
   }
 
   function onAnchorRemoved(anchor) {
@@ -137,43 +149,47 @@ const FurnitureARScene = () => {
   }
 
   function onAnchorUpdated(anchor) {
-    console.log("Surface updated:", anchor);
-    if (anchor.alignment === "HorizontalUpward" && !placementValid) {
+    console.log("Anchor updated:", anchor);
+    if (anchor.alignment === "HorizontalUpward") {
       setPlacementValid(true);
+      const sizeText = anchor.size
+        ? `Size: ${anchor.size.width}x${anchor.size.height}m`
+        : "Size: unknown";
       setStatusText(
-        `Surface detected! Tap to place ${
+        `Surface updated! ${sizeText}. Tap to place ${
           FURNITURE_CONFIG[selectedFurniture]?.displayName || "furniture"
         }`
       );
-      setDebugInfo("Surface found via update - ready to place");
+      setDebugInfo(
+        `Anchor updated at: ${anchor.position?.join(", ") || "unknown"}`
+      );
     }
   }
 
-  // Tap handler with limits
+  // Tap handler for placing furniture
   const handleTap = (position, source) => {
-    console.log("Tap event - Position:", position, "Source:", source);
-    if (!position || !Array.isArray(position) || position.length !== 3) {
-      const furnitureKeys = Object.keys(FURNITURE_CONFIG);
-      const currentIndex = furnitureKeys.indexOf(selectedFurniture);
-      const nextIndex = (currentIndex + 1) % furnitureKeys.length;
-      const nextFurniture = furnitureKeys[nextIndex];
-      setSelectedFurniture(nextFurniture);
-      setStatusText(
-        `Selected ${FURNITURE_CONFIG[nextFurniture].displayName}. Tap to place.`
-      );
-      setDebugInfo(`Selected: ${nextFurniture} (via tap)`);
+    console.log(
+      "Tap event - Position:",
+      position,
+      "Source:",
+      source,
+      "Valid:",
+      placementValid
+    );
+    if (!placementValid) {
+      setDebugInfo("Tap ignored: No valid surface detected");
       return;
     }
-    if (!placementValid || !selectedFurniture) {
-      setDebugInfo("Cannot place: No surface or no furniture selected");
+    if (!position || !Array.isArray(position) || position.length !== 3) {
+      setDebugInfo("Invalid tap position");
       return;
     }
     if (placedFurniture.length >= 3) {
       setStatusText("Max 3 items placed to avoid performance issues.");
       return;
     }
-    if (modelLoadStatus[selectedFurniture] === "loading") {
-      setStatusText("Model is still loading, please wait.");
+    if (modelLoadStatus[selectedFurniture] !== "loaded") {
+      setStatusText("Model is not loaded, please wait.");
       return;
     }
 
@@ -192,34 +208,50 @@ const FurnitureARScene = () => {
     );
   };
 
+  // Furniture selection handler
   const handleFurnitureSelect = (furnitureKey) => {
     console.log("Selected furniture:", furnitureKey);
     setSelectedFurniture(furnitureKey);
-    setStatusText(
-      `Selected ${FURNITURE_CONFIG[furnitureKey].displayName}. Tap to place.`
-    );
-    setDebugInfo(`Selected: ${furnitureKey}`);
+    setStatusText(`Selected ${FURNITURE_CONFIG[furnitureKey].displayName}`);
   };
 
+  // Rotate handler
   const rotateFurniture = () => {
-    console.log("Rotating furniture");
-    setFurnitureRotation([
-      furnitureRotation[0],
-      furnitureRotation[1] + 45,
-      furnitureRotation[2],
-    ]);
-    setDebugInfo("Rotated furniture by 45 degrees");
+    if (placedFurniture.length === 0) {
+      const newRotation = [
+        furnitureRotation[0],
+        furnitureRotation[1] + 45,
+        furnitureRotation[2],
+      ];
+      setFurnitureRotation(newRotation);
+      setDebugInfo("Rotated preview by 45 degrees");
+    } else {
+      const updatedFurniture = [...placedFurniture];
+      const lastIndex = updatedFurniture.length - 1;
+      updatedFurniture[lastIndex] = {
+        ...updatedFurniture[lastIndex],
+        rotation: [
+          updatedFurniture[lastIndex].rotation[0],
+          updatedFurniture[lastIndex].rotation[1] + 45,
+          updatedFurniture[lastIndex].rotation[2],
+        ],
+      };
+      setPlacedFurniture(updatedFurniture);
+      setDebugInfo("Rotated last placed furniture by 45 degrees");
+    }
   };
 
+  // Delete last furniture handler
   const deleteLastFurniture = () => {
     console.log("Deleting last furniture");
     if (placedFurniture.length > 0) {
       setPlacedFurniture(placedFurniture.slice(0, -1));
-      setStatusText("Removed last furniture");
+      setStatusText("Deleted last furniture");
       setDebugInfo("Deleted last furniture");
     }
   };
 
+  // Toggle UI handler
   const toggleUI = () => {
     console.log("Toggling UI visibility:", !showUI);
     setShowUI(!showUI);
@@ -253,12 +285,56 @@ const FurnitureARScene = () => {
 
   const renderFurniture = (item) => {
     const config = FURNITURE_CONFIG[item.type];
+    if (!config) {
+      console.error(`Invalid furniture config for type: ${item.type}`);
+      return null;
+    }
     const loadStatus = modelLoadStatus[item.type];
     console.log(
       `Rendering ${item.type}, status: ${loadStatus || "not started"}`
     );
     return (
-      <ViroNode key={item.id} position={item.position} rotation={item.rotation}>
+      <ViroNode
+        key={item.id}
+        position={item.position}
+        rotation={item.rotation}
+        dragType="FixedToWorld"
+        onDrag={(dragToPos, source) => {
+          if (dragToPos && Array.isArray(dragToPos) && dragToPos.length === 3) {
+            const updatedFurniture = placedFurniture.map((f) =>
+              f.id === item.id ? { ...f, position: dragToPos } : f
+            );
+            setPlacedFurniture(updatedFurniture);
+            setDebugInfo(
+              `Dragged ${config.displayName} to ${dragToPos
+                .map((p) => p.toFixed(2))
+                .join(", ")}`
+            );
+          }
+        }}
+        onRotate={(rotateState, rotationFactor, source) => {
+          if (rotateState === 3) {
+            const updatedFurniture = placedFurniture.map((f) =>
+              f.id === item.id
+                ? {
+                    ...f,
+                    rotation: [
+                      f.rotation[0],
+                      f.rotation[1] + rotationFactor,
+                      f.rotation[2],
+                    ],
+                  }
+                : f
+            );
+            setPlacedFurniture(updatedFurniture);
+            setDebugInfo(
+              `Rotated ${config.displayName} by ${rotationFactor.toFixed(
+                2
+              )} degrees`
+            );
+          }
+        }}
+      >
         <Viro3DObject
           source={config.source}
           resources={config.resources}
@@ -268,19 +344,22 @@ const FurnitureARScene = () => {
           onLoadEnd={() => handleModelLoad(item.type)}
           onError={(error) => handleModelError(item.type, error)}
           animation={{ name: "fadeIn", run: true, loop: false }}
-          ignoreEventHandling={true}
         />
-        {loadStatus === "error" && (
+        {loadStatus !== "loaded" && (
           <>
             {config.placeholder()}
             <ViroText
-              text={`Failed to load ${config.displayName}`}
+              text={
+                loadStatus === "error"
+                  ? `Failed to load ${config.displayName}`
+                  : `Loading ${config.displayName}...`
+              }
               position={[0, 0.7, 0]}
               scale={[0.1, 0.1, 0.1]}
               style={{
                 fontFamily: "Arial",
                 fontSize: 12,
-                color: "#FF0000",
+                color: loadStatus === "error" ? "#FF0000" : "#FFFFFF",
                 textAlign: "center",
               }}
             />
@@ -303,28 +382,141 @@ const FurnitureARScene = () => {
     );
   };
 
+  const renderUI = () => {
+    if (!showUI) return null;
+    return (
+      <ViroNode position={[0, -0.3, -0.5]}>
+        {["chair", "table", "sofa"].map((key, index) => (
+          <ViroNode
+            key={key}
+            position={[-0.3 + index * 0.3, 0, 0]}
+            onClick={() => handleFurnitureSelect(key)}
+          >
+            <ViroBox
+              height={0.05}
+              length={0.2}
+              width={0.05}
+              materials={selectedFurniture === key ? "buttonPressed" : "button"}
+            />
+            <ViroText
+              text={key.charAt(0).toUpperCase() + key.slice(1)}
+              position={[0, 0.07, 0]}
+              scale={[0.05, 0.05, 0.05]}
+              style={{
+                fontFamily: "Arial",
+                fontSize: 12,
+                color: "#FFFFFF",
+                textAlign: "center",
+              }}
+            />
+          </ViroNode>
+        ))}
+        <ViroNode position={[-0.3, -0.1, 0]} onClick={rotateFurniture}>
+          <ViroBox
+            height={0.05}
+            length={0.2}
+            width={0.05}
+            materials={["button"]}
+          />
+          <ViroText
+            text="Rotate"
+            position={[0, 0.07, 0]}
+            scale={[0.05, 0.05, 0.05]}
+            style={{
+              fontFamily: "Arial",
+              fontSize: 12,
+              color: "#FFFFFF",
+              textAlign: "center",
+            }}
+          />
+        </ViroNode>
+        <ViroNode position={[0, -0.1, 0]} onClick={deleteLastFurniture}>
+          <ViroBox
+            height={0.05}
+            length={0.2}
+            width={0.05}
+            materials={["button"]}
+          />
+          <ViroText
+            text="Delete Last"
+            position={[0, 0.07, 0]}
+            scale={[0.05, 0.05, 0.05]}
+            style={{
+              fontFamily: "Arial",
+              fontSize: 12,
+              color: "#FFFFFF",
+              textAlign: "center",
+            }}
+          />
+        </ViroNode>
+        <ViroNode position={[0.3, -0.1, 0]} onClick={toggleUI}>
+          <ViroBox
+            height={0.05}
+            length={0.2}
+            width={0.05}
+            materials={["button"]}
+          />
+          <ViroText
+            text="Toggle UI"
+            position={[0, 0.07, 0]}
+            scale={[0.05, 0.05, 0.05]}
+            style={{
+              fontFamily: "Arial",
+              fontSize: 12,
+              color: "#FFFFFF",
+              textAlign: "center",
+            }}
+          />
+        </ViroNode>
+      </ViroNode>
+    );
+  };
+
   const modelStatusText = Object.keys(FURNITURE_CONFIG)
     .map(
       (key) =>
-        `${FURNITURE_CONFIG[key].displayName}: ${
+        `${FURNITURE_CONFIG[key]?.displayName || key}: ${
           modelLoadStatus[key] || "not loaded"
         }`
     )
     .join(" | ");
+  console.log("modelStatusText:", modelStatusText);
+
+  if (!selectedFurniture || !FURNITURE_CONFIG[selectedFurniture]) {
+    console.error(`Invalid selectedFurniture: ${selectedFurniture}`);
+    return (
+      <ViroARScene onTrackingUpdated={onInitialized}>
+        <ViroText
+          text="Select a valid furniture item to begin"
+          position={[0, 0, -0.5]}
+          scale={[0.05, 0.05, 0.05]}
+          style={{
+            fontFamily: "Arial",
+            fontSize: 10,
+            color: "#FFFFFF",
+            textAlign: "center",
+            backgroundColor: "rgba(0,0,0,0.8)",
+          }}
+        />
+        {renderUI()}
+      </ViroARScene>
+    );
+  }
 
   return (
-    <ViroARScene onTrackingUpdated={onInitialized} onClick={handleTap}>
-      <ViroAmbientLight color="#ffffff" intensity={100} />
+    <ViroARScene onTrackingUpdated={onInitialized}>
+      <ViroAmbientLight color="#ffffff" intensity={300} />
       <ViroARPlaneSelector
-        minHeight={0.05}
-        minWidth={0.05}
+        minHeight={0.1} // Relaxed to improve plane detection
+        minWidth={0.1}
         alignment="Horizontal"
         maxPlanes={1}
         onAnchorFound={onAnchorFound}
         onAnchorRemoved={onAnchorRemoved}
         onAnchorUpdated={onAnchorUpdated}
+        onClick={handleTap}
       >
-        {selectedFurniture && FURNITURE_CONFIG[selectedFurniture] && (
+        {FURNITURE_CONFIG[selectedFurniture] && (
           <ViroNode position={[0, 0.01, 0]} rotation={furnitureRotation}>
             <ViroBox
               height={0.01}
@@ -344,17 +536,24 @@ const FurnitureARScene = () => {
               animation={{ name: "fadeIn", run: true, loop: false }}
               ignoreEventHandling={true}
             />
-            {modelLoadStatus[selectedFurniture] === "error" && (
+            {modelLoadStatus[selectedFurniture] !== "loaded" && (
               <>
                 {FURNITURE_CONFIG[selectedFurniture].placeholder()}
                 <ViroText
-                  text={`Failed to load ${FURNITURE_CONFIG[selectedFurniture].displayName}`}
+                  text={
+                    modelLoadStatus[selectedFurniture] === "error"
+                      ? `Failed to load ${FURNITURE_CONFIG[selectedFurniture].displayName}`
+                      : `Loading ${FURNITURE_CONFIG[selectedFurniture].displayName}...`
+                  }
                   position={[0, 0.7, 0]}
                   scale={[0.1, 0.1, 0.1]}
                   style={{
                     fontFamily: "Arial",
                     fontSize: 12,
-                    color: "#FF0000",
+                    color:
+                      modelLoadStatus[selectedFurniture] === "error"
+                        ? "#FF0000"
+                        : "#FFFFFF",
                     textAlign: "center",
                   }}
                 />
@@ -364,78 +563,10 @@ const FurnitureARScene = () => {
         )}
       </ViroARPlaneSelector>
 
-      {placedFurniture.map(renderFurniture)}
-
-      {showUI && (
-        <ViroFlexView
-          position={[0, 0, -0.5]}
-          width={1.5}
-          height={0.4}
-          opacity={0.9}
-          style={{
-            flexDirection: "column",
-            padding: 0.05,
-            backgroundColor: "rgba(0,0,0,0.8)",
-          }}
-        >
-          <ViroText
-            text="Select Furniture:"
-            width={1.4}
-            height={0.1}
-            style={{
-              fontFamily: "Arial",
-              fontSize: 10,
-              color: "#FFFFFF",
-              textAlign: "center",
-            }}
-          />
-          <ViroFlexView style={{ flexDirection: "row" }}>
-            {Object.keys(FURNITURE_CONFIG).map((key) => (
-              <ViroButton
-                key={key}
-                onClick={() => handleFurnitureSelect(key)}
-                style={{
-                  flex: 1,
-                  margin: 0.02,
-                  backgroundColor:
-                    selectedFurniture === key ? "#4CAF50" : "#2196F3",
-                }}
-              >
-                <ViroText
-                  text={FURNITURE_CONFIG[key].displayName}
-                  scale={[0.04, 0.04, 0.04]}
-                  style={{
-                    fontFamily: "Arial",
-                    fontSize: 8,
-                    color: "#FFFFFF",
-                    textAlign: "center",
-                  }}
-                />
-              </ViroButton>
-            ))}
-          </ViroFlexView>
-          <ViroFlexView style={{ flexDirection: "row" }}>
-            <ViroButton
-              text="Rotate"
-              onClick={rotateFurniture}
-              style={{ flex: 1, margin: 0.02, backgroundColor: "#FF9800" }}
-            />
-            <ViroButton
-              text="Delete Last"
-              onClick={deleteLastFurniture}
-              style={{ flex: 1, margin: 0.02, backgroundColor: "#F44336" }}
-            />
-            <ViroButton
-              text="Toggle UI"
-              onClick={toggleUI}
-              style={{ flex: 1, margin: 0.02, backgroundColor: "#9C27B0" }}
-            />
-          </ViroFlexView>
-        </ViroFlexView>
-      )}
+      {placedFurniture.map((item) => renderFurniture(item))}
 
       <ViroText
-        text={statusText}
+        text={statusText || "Status unavailable"}
         position={[0, 0.25, -0.5]}
         scale={[0.05, 0.05, 0.05]}
         style={{
@@ -447,7 +578,7 @@ const FurnitureARScene = () => {
         }}
       />
       <ViroText
-        text={debugInfo}
+        text={debugInfo || "Debug info unavailable"}
         position={[0, 0.15, -0.5]}
         scale={[0.04, 0.04, 0.04]}
         style={{
@@ -459,7 +590,7 @@ const FurnitureARScene = () => {
         }}
       />
       <ViroText
-        text={modelStatusText}
+        text={modelStatusText || "No model status available"}
         position={[0, 0.1, -0.5]}
         scale={[0.03, 0.03, 0.03]}
         style={{
@@ -470,6 +601,7 @@ const FurnitureARScene = () => {
           backgroundColor: "rgba(0,0,0,0.8)",
         }}
       />
+      {renderUI()}
     </ViroARScene>
   );
 };

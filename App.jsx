@@ -90,35 +90,48 @@
 // }
 
 
-import React from 'react';
-import { View, StyleSheet } from 'react-native';
-import { ViroARSceneNavigator } from '@reactvision/react-viro';
+// import React from 'react';
+// import { View, StyleSheet } from 'react-native';
+// import { ViroARSceneNavigator } from '@reactvision/react-viro';
 
-// Import your AR scene
-import FurnitureARScene from './src/components/FurnitureARScene';
+// // Import your AR scene
+// import FurnitureARScene from './src/components/FurnitureARScene';
 
-// Register scenes (REQUIRED by Viro)
-const scenes = {
-  furniture: FurnitureARScene,
-};
+// // Register scenes (REQUIRED by Viro)
+// const scenes = {
+//   furniture: FurnitureARScene,
+// };
 
-const App = () => {
-  return (
-    <View style={styles.container}>
-      <ViroARSceneNavigator
-        autofocus={true}
-        initialScene={{ scene: scenes.furniture }}
-        worldAlignment={"GravityAndHeading"}
-      />
-    </View>
-  );
-};
+// const App = () => {
+//   return (
+//     <View style={styles.container}>
+//       <ViroARSceneNavigator
+//         autofocus={true}
+//         initialScene={{ scene: scenes.furniture }}
+//         worldAlignment={"GravityAndHeading"}
+//       />
+//     </View>
+//   );
+// };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});
+// const styles = StyleSheet.create({
+//   container: {
+//     flex: 1,
+//   },
+// });
 
-export default App;
+// export default App;
+
+
+
+
+import React from "react";
+import FurnitureARApp from "./src/screens/AR/FurnitureARApp";
+import TestARnc from "./src/screens/TestComponents/test";
+import TestARApp from "./src/screens/TestComponents/TestARAPP";
+
+export default function App() {
+  return <FurnitureARApp />;
+  // return <TestARApp/>
+}
 
