@@ -12,7 +12,7 @@ import {
   ViroTrackingStateConstants,
 } from "@reactvision/react-viro";
 
-// Create materials
+// Create materials (unchanged)
 ViroMaterials.createMaterials({
   placementIndicator: { diffuseColor: "rgba(0, 255, 0, 0.5)" },
   blue: { diffuseColor: "rgba(0, 0, 255, 1.0)" },
@@ -21,9 +21,10 @@ ViroMaterials.createMaterials({
   yellow: { diffuseColor: "rgba(255, 255, 0, 1.0)" },
   button: { diffuseColor: "rgba(33, 150, 243, 0.8)" },
   buttonPressed: { diffuseColor: "rgba(76, 175, 80, 0.8)" },
+  hitbox: { diffuseColor: "rgba(0, 0, 0, 0)" }, // Invisible hitbox
 });
 
-// Define animations
+// Define animations (unchanged)
 ViroAnimations.registerAnimations({
   fadeIn: {
     properties: { opacity: 1 },
@@ -31,7 +32,7 @@ ViroAnimations.registerAnimations({
   },
 });
 
-// Furniture configuration
+// Furniture configuration (unchanged)
 const FURNITURE_CONFIG = {
   chair: {
     source: require("../assets/models/rustic_chair.glb"),
@@ -74,12 +75,29 @@ const FurnitureARScene = () => {
   const [trackingState, setTrackingState] = useState(
     ViroTrackingStateConstants.TRACKING_UNAVAILABLE
   );
-  const [debugInfo, setDebugInfo] = useState("Point at a textured surface");
+  const [debugInfo, setDebugInfo] = useState("Point at a textured floor");
   const [modelLoadStatus, setModelLoadStatus] = useState({});
   const [showUI, setShowUI] = useState(true);
-  const [previewPosition, setPreviewPosition] = useState([0, 0, -1]); // Initial preview position
+  const [previewPosition, setPreviewPosition] = useState([0, 0, -1]);
 
-  // Preload models on mount
+  // FIX: Compute modelStatusText as state
+  const [modelStatusText, setModelStatusText] = useState("");
+
+  // Update modelStatusText when modelLoadStatus changes
+  useEffect(() => {
+    const statusText = Object.keys(FURNITURE_CONFIG)
+      .map(
+        (key) =>
+          `${FURNITURE_CONFIG[key]?.displayName || key}: ${
+            modelLoadStatus[key] || "not loaded"
+          }`
+      )
+      .join(" | ");
+    setModelStatusText(statusText);
+    console.log("modelStatusText updated:", statusText);
+  }, [modelLoadStatus]);
+
+  // Preload models on mount (unchanged)
   useEffect(() => {
     Object.keys(FURNITURE_CONFIG).forEach((key) => {
       if (!modelLoadStatus[key]) {
@@ -98,48 +116,49 @@ const FurnitureARScene = () => {
     });
   }, []);
 
-  // Hit test for preview placement at camera center
+  // Hit test for preview placement at screen center (increased interval, added debug)
   useEffect(() => {
-    if (!placementValid) return;
+    if (!placementValid) {
+      setDebugInfo("No valid surface detected for preview");
+      return;
+    }
     const interval = setInterval(() => {
-      this.sceneRef.getCameraOrientationAsync().then((orientation) => {
-        this.sceneRef
-          .performARHitTestWithRay(orientation.forward)
-          .then((results) => {
-            if (
-              results.length > 0 &&
-              results[0].type === "ExistingPlaneUsingExtent"
-            ) {
-              setPreviewPosition(results[0].position);
-              setDebugInfo(
-                `Preview positioned at camera center: ${results[0].position.join(
-                  ", "
-                )}`
-              );
-            }
-          });
-      });
-    }, 100); // Update every 100ms for smooth preview
+      this.sceneRef
+        .performARHitTestWithPoint(0.5, 0.5)
+        .then((results) => {
+          if (
+            results.length > 0 &&
+            results[0].type === "ExistingPlaneUsingExtent"
+          ) {
+            setPreviewPosition(results[0].position);
+            setDebugInfo(
+              `Preview at: ${results[0].position
+                .map((p) => p.toFixed(2))
+                .join(", ")}`
+            );
+          } else {
+            console.log("Hit test failed:", results);
+            setDebugInfo("No valid hit test result - point at textured floor");
+            setPreviewPosition([0, 0, -1]);
+          }
+        })
+        .catch((error) => {
+          console.error("Hit test error:", error);
+          setDebugInfo("Hit test error: " + error.message);
+        });
+    }, 200); // Slower interval to reduce performance issues
     return () => clearInterval(interval);
   }, [placementValid]);
-
-  // Log state for debugging
-  console.log("FurnitureARScene state:", {
-    selectedFurniture,
-    placedFurniture,
-    furnitureRotation,
-    showUI,
-  });
 
   function onInitialized(state, reason) {
     console.log("AR Tracking State:", state, "Reason:", reason);
     setTrackingState(state);
     if (state === ViroTrackingStateConstants.TRACKING_NORMAL) {
-      setStatusText("Point at a textured surface to place furniture");
+      setStatusText("Point at a textured floor to place furniture");
       setDebugInfo("Tracking normal - ready to place");
     } else if (state === ViroTrackingStateConstants.TRACKING_LIMITED) {
-      setStatusText("Move to a well-lit area with textured surfaces");
-      setDebugInfo("Tracking limited");
+      setStatusText("Move to a well-lit area with textured floor");
+      setDebugInfo("Tracking limited - check lighting and surface");
     } else {
       setStatusText("AR initialization failed. Restart app.");
       setDebugInfo("AR initialization failed");
@@ -151,22 +170,26 @@ const FurnitureARScene = () => {
     console.log("Anchor found:", anchor);
     setPlacementValid(true);
     const sizeText = anchor.size
-      ? `Size: ${anchor.size.width}x${anchor.size.height}m`
+      ? `Size: ${anchor.size.width.toFixed(2)}x${anchor.size.height.toFixed(
+          2
+        )}m`
       : "Size: unknown";
     setStatusText(
-      `Surface detected! ${sizeText}. Tap to place ${
+      `Floor detected! ${sizeText}. Tap to place ${
         FURNITURE_CONFIG[selectedFurniture]?.displayName || "furniture"
       }`
     );
     setDebugInfo(
-      `Anchor position: ${anchor.position?.join(", ") || "unknown"}`
+      `Anchor position: ${
+        anchor.position?.map((p) => p.toFixed(2)).join(", ") || "unknown"
+      }`
     );
   }
 
   function onAnchorRemoved(anchor) {
     console.log("Surface lost:", anchor);
     setPlacementValid(false);
-    setStatusText("Surface lost - move device to detect surfaces");
+    setStatusText("Floor lost - point at a textured floor");
     setDebugInfo("Surface lost");
   }
 
@@ -175,15 +198,19 @@ const FurnitureARScene = () => {
     if (anchor.alignment === "HorizontalUpward") {
       setPlacementValid(true);
       const sizeText = anchor.size
-        ? `Size: ${anchor.size.width}x${anchor.size.height}m`
+        ? `Size: ${anchor.size.width.toFixed(2)}x${anchor.size.height.toFixed(
+            2
+          )}m`
         : "Size: unknown";
       setStatusText(
-        `Surface updated! ${sizeText}. Tap to place ${
+        `Floor updated! ${sizeText}. Tap to place ${
           FURNITURE_CONFIG[selectedFurniture]?.displayName || "furniture"
         }`
       );
       setDebugInfo(
-        `Anchor updated at: ${anchor.position?.join(", ") || "unknown"}`
+        `Anchor updated at: ${
+          anchor.position?.map((p) => p.toFixed(2)).join(", ") || "unknown"
+        }`
       );
     }
   }
@@ -191,22 +218,17 @@ const FurnitureARScene = () => {
   const handleTap = (position, source) => {
     console.log(
       "Tap event - Position:",
-      position,
+      position?.map((p) => p.toFixed(2)),
       "Source:",
       source,
       "Valid:",
       placementValid
     );
     if (!placementValid) {
-      setDebugInfo("Tap ignored: No valid surface detected");
-      return;
-    }
-    if (!position || !Array.isArray(position) || position.length !== 3) {
-      setDebugInfo("Invalid tap position");
+      setDebugInfo("Tap ignored: No valid floor detected");
       return;
     }
     if (placedFurniture.length >= 5) {
-      // Increased max for testing
       setStatusText("Max 5 items placed to avoid performance issues.");
       return;
     }
@@ -215,19 +237,22 @@ const FurnitureARScene = () => {
       return;
     }
 
+    // Place at previewPosition for consistency
+    const placePos = previewPosition;
+    if (!placePos || !Array.isArray(placePos) || placePos.length !== 3) {
+      setDebugInfo("Invalid placement position");
+      return;
+    }
+
     const newFurniture = {
       type: selectedFurniture,
-      position: position, // Use tap position
+      position: placePos,
       rotation: furnitureRotation,
       id: Date.now() + Math.random(),
     };
     setPlacedFurniture([...placedFurniture, newFurniture]);
     setStatusText(`Placed ${FURNITURE_CONFIG[selectedFurniture].displayName}`);
-    setDebugInfo(
-      `Placed at: ${position[0].toFixed(2)}, ${position[1].toFixed(
-        2
-      )}, ${position[2].toFixed(2)}`
-    );
+    setDebugInfo(`Placed at: ${placePos.map((p) => p.toFixed(2)).join(", ")}`);
   };
 
   const handleFurnitureSelect = (furnitureKey) => {
@@ -240,7 +265,7 @@ const FurnitureARScene = () => {
     if (placedFurniture.length === 0) {
       const newRotation = [
         furnitureRotation[0],
-        furnitureRotation[1] + 45,
+        (furnitureRotation[1] + 45) % 360,
         furnitureRotation[2],
       ];
       setFurnitureRotation(newRotation);
@@ -252,7 +277,7 @@ const FurnitureARScene = () => {
         ...updatedFurniture[lastIndex],
         rotation: [
           updatedFurniture[lastIndex].rotation[0],
-          updatedFurniture[lastIndex].rotation[1] + 45,
+          (updatedFurniture[lastIndex].rotation[1] + 45) % 360,
           updatedFurniture[lastIndex].rotation[2],
         ],
       };
@@ -318,6 +343,11 @@ const FurnitureARScene = () => {
         rotation={item.rotation}
         dragType="FixedToWorld"
         onDrag={(dragToPos, source) => {
+          console.log(
+            `onDrag triggered for ${item.type}: dragToPos=${dragToPos?.map(
+              (p) => p.toFixed(2)
+            )}, source=${source}`
+          );
           if (dragToPos && Array.isArray(dragToPos) && dragToPos.length === 3) {
             const updatedFurniture = placedFurniture.map((f) =>
               f.id === item.id ? { ...f, position: dragToPos } : f
@@ -335,14 +365,13 @@ const FurnitureARScene = () => {
             `Rotate gesture: state=${rotateState}, factor=${rotationFactor}`
           );
           if (rotateState === 2) {
-            // Update during movement for smooth rotation
             const updatedFurniture = placedFurniture.map((f) =>
               f.id === item.id
                 ? {
                     ...f,
                     rotation: [
                       f.rotation[0],
-                      f.rotation[1] + rotationFactor,
+                      (f.rotation[1] + rotationFactor) % 360,
                       f.rotation[2],
                     ],
                   }
@@ -352,15 +381,26 @@ const FurnitureARScene = () => {
             setDebugInfo(
               `Rotated ${config.displayName} by ${rotationFactor.toFixed(
                 2
-              )} degrees (during gesture)`
+              )} degrees`
             );
           }
-          if (rotateState === 3) {
-            // Optional: Final update at end if needed
-            // Can add small final adjustment if factor > 0, but usually not needed
-          }
         }}
+        onTouch={(touchState, touchPos, source) => {
+          console.log(
+            `Touch on ${item.type}: state=${touchState}, pos=${touchPos}`
+          );
+        }}
+        onClick={() =>
+          console.log(`Clicked on ${item.type} - touch registered`)
+        }
       >
+        <ViroBox
+          height={2}
+          length={2}
+          width={2}
+          materials={["hitbox"]}
+          ignoreEventHandling={false}
+        />
         <Viro3DObject
           source={config.source}
           resources={config.resources}
@@ -411,12 +451,13 @@ const FurnitureARScene = () => {
   const renderUI = () => {
     if (!showUI) return null;
     return (
-      <ViroNode position={[0, -0.3, -0.5]}>
+      <ViroNode position={[0, -0.3, -0.5]} ignoreEventHandling={true}>
         {["chair", "table", "sofa"].map((key, index) => (
           <ViroNode
             key={key}
             position={[-0.3 + index * 0.3, 0, 0]}
             onClick={() => handleFurnitureSelect(key)}
+            ignoreEventHandling={false}
           >
             <ViroBox
               height={0.05}
@@ -437,7 +478,11 @@ const FurnitureARScene = () => {
             />
           </ViroNode>
         ))}
-        <ViroNode position={[-0.3, -0.1, 0]} onClick={rotateFurniture}>
+        <ViroNode
+          position={[-0.3, -0.1, 0]}
+          onClick={rotateFurniture}
+          ignoreEventHandling={false}
+        >
           <ViroBox
             height={0.05}
             length={0.2}
@@ -456,7 +501,11 @@ const FurnitureARScene = () => {
             }}
           />
         </ViroNode>
-        <ViroNode position={[0, -0.1, 0]} onClick={deleteLastFurniture}>
+        <ViroNode
+          position={[0, -0.1, 0]}
+          onClick={deleteLastFurniture}
+          ignoreEventHandling={false}
+        >
           <ViroBox
             height={0.05}
             length={0.2}
@@ -475,7 +524,11 @@ const FurnitureARScene = () => {
             }}
           />
         </ViroNode>
-        <ViroNode position={[0.3, -0.1, 0]} onClick={toggleUI}>
+        <ViroNode
+          position={[0.3, -0.1, 0]}
+          onClick={toggleUI}
+          ignoreEventHandling={false}
+        >
           <ViroBox
             height={0.05}
             length={0.2}
@@ -498,20 +551,13 @@ const FurnitureARScene = () => {
     );
   };
 
-  const modelStatusText = Object.keys(FURNITURE_CONFIG)
-    .map(
-      (key) =>
-        `${FURNITURE_CONFIG[key]?.displayName || key}: ${
-          modelLoadStatus[key] || "not loaded"
-        }`
-    )
-    .join(" | ");
-  console.log("modelStatusText:", modelStatusText);
-
   if (!selectedFurniture || !FURNITURE_CONFIG[selectedFurniture]) {
     console.error(`Invalid selectedFurniture: ${selectedFurniture}`);
     return (
-      <ViroARScene onTrackingUpdated={onInitialized}>
+      <ViroARScene
+        onTrackingUpdated={onInitialized}
+        anchorDetectionTypes={"PlanesHorizontal"}
+      >
         <ViroText
           text="Select a valid furniture item to begin"
           position={[0, 0, -0.5]}
@@ -535,11 +581,12 @@ const FurnitureARScene = () => {
         this.sceneRef = ref;
       }}
       onTrackingUpdated={onInitialized}
+      anchorDetectionTypes={"PlanesHorizontal"}
     >
       <ViroAmbientLight color="#ffffff" intensity={300} />
       <ViroARPlaneSelector
-        minHeight={0.1}
-        minWidth={0.1}
+        minHeight={0.2}
+        minWidth={0.2}
         alignment="Horizontal"
         maxPlanes={1}
         onAnchorFound={onAnchorFound}
@@ -604,6 +651,18 @@ const FurnitureARScene = () => {
           fontFamily: "Arial",
           fontSize: 10,
           color: "#FFFFFF",
+          textAlign: "center",
+          backgroundColor: "rgba(0,0,0,0.8)",
+        }}
+      />
+      <ViroText
+        text="Point center to place, tap floor to confirm. Long-press to drag, twist fingers to rotate."
+        position={[0, 0.2, -0.5]}
+        scale={[0.03, 0.03, 0.03]}
+        style={{
+          fontFamily: "Arial",
+          fontSize: 8,
+          color: "#FFFF00",
           textAlign: "center",
           backgroundColor: "rgba(0,0,0,0.8)",
         }}
